@@ -6,6 +6,8 @@
 | --- | --- | --- |
 | [pandoc-studio](pandoc-studio/) | 万物皆可 Markdown —— 把任意文档读成 Markdown，再排版成 Word / PDF / PPT / 电子书 | v0.1.0 |
 
+桌面版直接下：[pandoc-studio v0.1.0 Release](https://github.com/Asher-Lior/Amusement/releases/tag/v0.1.0)（Windows 单文件 exe，免安装）。
+
 ## 为什么叫 Amusement
 
 纯粹是因为写这些东西的过程比较有意思，不为了交付什么，也不保证工程规范。

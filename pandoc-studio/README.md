@@ -83,7 +83,7 @@ LaTeX 导言区、以及图片宽度注入。这是「预览 = 成品」的实�
 从 [Releases](../../releases) 下载 `PandocStudio-Desktop-v0.1.0.exe`，双击即可。
 内置 pandoc 与 PDF 渲染，不需要装 Python，也不需要装浏览器插件。
 
-第一次启动会解压 pandoc（约 1 秒），之后启动更快。
+第一次启动会解压内置的 pandoc（约 5 秒，解压到 `%LOCALAPPDATA%\Pandoc Studio\runtime`），之后启动约 2 秒。
 
 ### 源码运行
 
