@@ -1,0 +1,20 @@
+# 构建产物
+dist/
+build/
+build-desktop/
+*.spec
+
+# 本地运行产物与临时文件
+output/
+.work/
+config.json
+
+# 测试与样本
+test.pdf
+
+# Python
+__pycache__/
+*.pyc
+
+# 导入转换产物（任意格式 → md 时生成的媒体目录）
+imports/

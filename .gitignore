@@ -1,0 +1,22 @@
+# 本地与构建产物
+.workbuddy/
+
+# 各项目的构建 / 运行产物
+*/dist/
+*/build/
+*/build-desktop/
+*/.work/
+*/output/
+*/imports/
+*/*.spec
+*/__pycache__/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+*.log

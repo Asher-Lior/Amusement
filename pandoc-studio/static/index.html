@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pandoc Studio · Markdown 可视化排版</title>
+<script>
+  /* 在样式加载前恢复主题，避免刷新时闪一下 */
+  try {
+    var t = new URLSearchParams(location.search).get('theme') || localStorage.getItem('ps-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- ================= 顶栏 ================= -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="url(#g)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#8ab4ff"/><stop offset="1" stop-color="#b79bff"/>
+          </linearGradient></defs>
+          <path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20V4a.5.5 0 0 1 .5-.5Z"/>
+          <path d="M14 3.5V8h4.5"/><path d="M9 12h6M9 15.5h4"/>
+        </svg>
+      </span>
+      <span class="brand-name">Pandoc Studio</span>
+      <span class="brand-sub">Markdown 可视化排版工作台</span>
+    </div>
+
+    <div class="env" id="envChips"></div>
+
+    <div class="view-switch" id="viewSwitch" title="窄屏下切换工作区">
+      <button data-view="panel" class="on">参数</button>
+      <button data-view="editor">编辑</button>
+      <button data-view="preview">预览</button>
+    </div>
+
+    <div class="top-actions">
+      <button class="btn ghost" id="btnOpen" title="打开本机文件（系统文件对话框）">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3.5 7.5h6l2 2h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1h-16a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1Z"/>
+        </svg>
+        打开
+      </button>
+      <button class="btn ghost icon" id="btnSettings" title="设置：全局排版统一、模型服务、运行环境">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3.2"/>
+          <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/>
+        </svg>
+      </button>
+      <button class="theme-toggle" id="btnTheme" title="浅色 / 暗色模式切换" aria-label="切换浅色或暗色模式">
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/>
+        </svg>
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+        </svg>
+      </button>
+      <button class="btn primary" id="btnConvert">开始转换 <kbd>Ctrl ↵</kbd></button>
+    </div>
+  </header>
+
+  <!-- ================= 主体 ================= -->
+  <div class="workspace">
+
+    <!-- ---------- 参数面板 ---------- -->
+    <aside class="panel">
+      <nav class="tabs" id="tabs">
+        <button class="tab on" data-tab="format">输出</button>
+        <button class="tab" data-tab="page">页面</button>
+        <button class="tab" data-tab="body">正文</button>
+        <button class="tab" data-tab="heading">标题</button>
+        <button class="tab" data-tab="extra">增强</button>
+      </nav>
+
+      <div class="panes" id="panes">
+
+        <!-- ===== 输出格式 ===== -->
+        <section class="pane on" data-pane="format">
+          <div class="group">
+            <div class="group-title">目标格式 <span class="hint" id="fmtHint">决定排版能力边界</span></div>
+            <div class="formats" id="formats">
+              <button class="fmt on" data-target="docx">
+                <span class="fi fi-docx">W</span>
+                <div class="t"><span>Word</span></div>
+                <div class="d">.docx · 可编辑</div>
+              </button>
+              <button class="fmt" data-target="pptx">
+                <span class="fi fi-ppt">PPT</span>
+                <div class="t"><span>PPT</span></div>
+                <div class="d">.pptx · 可编辑幻灯片</div>
+              </button>
+              <button class="fmt" data-target="pdf">
+                <span class="fi fi-pdf">PDF</span>
+                <div class="t"><span>PDF</span></div>
+                <div class="d">.pdf · 定稿打印</div>
+                <span class="badge" data-needs="xelatex">TeX</span>
+              </button>
+              <button class="fmt" data-target="latex">
+                <span class="fi fi-latex">TeX</span>
+                <div class="t"><span>LaTeX</span></div>
+                <div class="d">.tex · 论文源文件</div>
+              </button>
+              <button class="fmt" data-target="html">
+                <span class="fi fi-html">&lt;/&gt;</span>
+                <div class="t"><span>HTML</span></div>
+                <div class="d">.html · 自带样式</div>
+              </button>
+              <button class="fmt" data-target="epub">
+                <span class="fi fi-epub">EPUB</span>
+                <div class="t"><span>EPUB</span></div>
+                <div class="d">.epub · 电子书阅读器</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">文档信息</div>
+            <div class="field"><label>标题</label><input type="text" data-bind="meta.title" placeholder="留空则不生成标题页"></div>
+            <div class="field"><label>副标题</label><input type="text" data-bind="meta.subtitle" placeholder="可选"></div>
+            <div class="field">
+              <label>摘要 <span class="hint">双栏时跨栏</span></label>
+              <textarea data-bind="meta.abstract" rows="3" placeholder="可选；留空则使用 Markdown 里的 abstract 元数据"></textarea>
+            </div>
+            <div class="field"><label>日期</label><input type="text" data-bind="meta.date" placeholder="2025-12-05"></div>
+            <div class="field">
+              <label>大标题样式 <span class="hint">字号 / 对齐</span></label>
+              <div class="row2">
+                <input type="number" data-bind="title_block.size" min="10" max="72" step="1" title="字号 pt">
+                <div class="seg" data-bind="title_block.align">
+                  <button data-val="left">左</button>
+                  <button data-val="center">中</button>
+                  <button data-val="right">右</button>
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label>大标题字体 <span class="hint">中 / 西文</span></label>
+              <div class="row2">
+                <select id="tFontCjk" title="中文字体"></select>
+                <select id="tFontLatin" title="西文字体"></select>
+              </div>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">结构</div>
+            <div class="switch">
+              <span>章节自动编号</span>
+              <button class="toggle" data-bind="number_sections" data-type="bool"></button>
+            </div>
+            <div class="note" style="margin-top:8px">编号由 pandoc 生成，Word / PDF / LaTeX 均生效。</div>
+          </div>
+        </section>
+
+        <!-- ===== 页面 ===== -->
+        <section class="pane" data-pane="page">
+          <div class="group">
+            <div class="group-title">纸张</div>
+            <div class="field">
+              <label>尺寸</label>
+              <select data-bind="page.paper" id="paperSel">
+                <option value="A4">A4 · 210 × 297 mm</option>
+                <option value="A5">A5 · 148 × 210 mm</option>
+                <option value="B5">B5 · 176 × 250 mm</option>
+                <option value="16K">16K · 184 × 260 mm</option>
+                <option value="Letter">Letter · 216 × 279 mm</option>
+                <option value="custom">自定义</option>
+              </select>
+            </div>
+            <div class="row2 hidden" id="customSize">
+              <div class="field"><label>宽 mm</label><input type="number" data-bind="page.width" min="40" max="1000" step="1"></div>
+              <div class="field"><label>高 mm</label><input type="number" data-bind="page.height" min="40" max="1000" step="1"></div>
+            </div>
+            <div class="field">
+              <label>方向</label>
+              <div class="seg" data-bind="page.orient">
+                <button data-val="portrait">纵向</button>
+                <button data-val="landscape">横向</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="group" id="layoutGroup">
+            <div class="group-title">分栏 <span class="hint">仅 PDF / Word</span></div>
+            <div class="seg" data-bind="layout.columns">
+              <button data-val="1">单栏</button>
+              <button data-val="2">双栏 · arXiv</button>
+            </div>
+            <div class="note" id="layoutNote">双栏按通用 arXiv：A4、标题/摘要跨栏，正文两栏。PDF 自动使用 XeLaTeX。</div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">页边距 <span class="hint">单位 mm</span></div>
+            <div class="switch" style="margin-bottom:8px">
+              <span>四边统一</span>
+              <button class="toggle on" id="marginLink"></button>
+            </div>
+            <div class="row2">
+              <div class="field"><label>上</label><input type="number" data-bind="page.m_top" min="0" max="90" step="1" data-margin></div>
+              <div class="field"><label>下</label><input type="number" data-bind="page.m_bottom" min="0" max="90" step="1" data-margin></div>
+            </div>
+            <div class="row2">
+              <div class="field"><label>左</label><input type="number" data-bind="page.m_left" min="0" max="90" step="1" data-margin></div>
+              <div class="field"><label>右</label><input type="number" data-bind="page.m_right" min="0" max="90" step="1" data-margin></div>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">页脚</div>
+            <div class="switch">
+              <span>显示页码</span>
+              <button class="toggle on" data-bind="page.page_numbers" data-type="bool"></button>
+            </div>
+            <div class="note" style="margin-top:8px">Web 引擎与 Word 输出页码；TeX 引擎由页面样式控制。</div>
+          </div>
+        </section>
+
+        <!-- ===== 正文 ===== -->
+        <section class="pane" data-pane="body">
+          <div class="group">
+            <div class="group-title">字体</div>
+            <div class="field"><label>中文字体</label><select data-bind="body.font_cjk" id="cjkFont"></select></div>
+            <div class="field"><label>西文字体</label><select data-bind="body.font_latin" id="latinFont"></select></div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">正文样张 <span class="hint">实时</span></div>
+            <div class="specimen" id="bodySpecimen">
+              <div class="demo">正文效果 Preview Aa 12pt</div>
+              <span class="tag">Aa</span>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">字号与间距</div>
+            <div class="field">
+              <label>字号（pt） <span class="val" data-show="body.size">12</span></label>
+              <div class="range">
+                <input type="range" data-bind="body.size" min="6" max="40" step="0.5">
+                <input type="number" data-bind="body.size" min="6" max="40" step="0.5" style="width:62px">
+              </div>
+            </div>
+            <div class="field">
+              <label>行距（倍） <span class="val" data-show="body.line">1.5</span></label>
+              <div class="range">
+                <input type="range" data-bind="body.line" min="1" max="3" step="0.05">
+              </div>
+            </div>
+            <div class="field">
+              <label>首行缩进（字符） <span class="val" data-show="body.indent">2</span></label>
+              <div class="range">
+                <input type="range" data-bind="body.indent" min="0" max="6" step="0.5">
+              </div>
+            </div>
+            <div class="row2">
+              <div class="field"><label>段前</label><input type="number" data-bind="body.before" min="0" max="60" step="1"></div>
+              <div class="field"><label>段后</label><input type="number" data-bind="body.after" min="0" max="60" step="1"></div>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">对齐方式</div>
+            <div class="seg" data-bind="body.align">
+              <button data-val="left" title="左对齐">左</button>
+              <button data-val="both" title="两端对齐">两端</button>
+              <button data-val="center" title="居中">中</button>
+              <button data-val="right" title="右对齐">右</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== 标题 ===== -->
+        <section class="pane" data-pane="heading">
+          <div class="group">
+            <div class="group-title">选择级别 <span class="hint">点击切换</span></div>
+            <div class="hchips" id="hchips"></div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">样张 <span class="hint" id="hSpecLabel">一级标题</span></div>
+            <div class="specimen" id="hSpecimen">
+              <div class="demo"></div>
+              <span class="tag">H1</span>
+            </div>
+          </div>
+
+          <div class="group" id="hControls">
+            <div class="field">
+              <label>标题字体 <span class="hint">留空则跟随正文</span></label>
+              <div class="row2">
+                <select id="hFontCjk" title="中文字体"></select>
+                <select id="hFontLatin" title="西文字体"></select>
+              </div>
+            </div>
+            <div class="field">
+              <label>字号（pt） <span class="val" id="hSizeVal">22</span></label>
+              <div class="range">
+                <input type="range" id="hSize" min="6" max="64" step="0.5">
+                <input type="number" id="hSizeNum" min="6" max="64" step="0.5" style="width:62px">
+              </div>
+            </div>
+            <div class="field">
+              <label>对齐</label>
+              <div class="seg" id="hAlign">
+                <button data-val="left">左</button>
+                <button data-val="center">中</button>
+                <button data-val="right">右</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>颜色</label>
+              <div class="swatches" id="hColors"></div>
+            </div>
+            <div class="field">
+              <label>字形</label>
+              <div class="seg" id="hStyle">
+                <button data-val="bold">加粗</button>
+                <button data-val="italic">斜体</button>
+              </div>
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label>段前 <span class="val" id="hBeforeVal">18</span></label>
+                <input type="range" id="hBefore" min="0" max="80" step="1">
+              </div>
+              <div class="field">
+                <label>段后 <span class="val" id="hAfterVal">10</span></label>
+                <input type="range" id="hAfter" min="0" max="80" step="1">
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== 增强 ===== -->
+        <section class="pane" data-pane="extra">
+          <div class="group">
+            <div class="group-title">目录</div>
+            <div class="switch" style="margin-bottom:8px">
+              <span>生成目录</span>
+              <button class="toggle" data-bind="toc.on" data-type="bool"></button>
+            </div>
+            <div class="row2">
+              <div class="field"><label>标题文字</label><input type="text" data-bind="toc.title"></div>
+              <div class="field"><label>层级深度</label>
+                <select data-bind="toc.depth">
+                  <option value="1">仅一级</option>
+                  <option value="2">到二级</option>
+                  <option value="3">到三级</option>
+                  <option value="4">到四级</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">表格样式 <span class="hint">默认三线表</span></div>
+            <div class="tstyles" id="tableStyles">
+              <button class="tstyle on" data-val="three_line">
+                <span class="pv pv-3l"></span><b>三线表</b>
+              </button>
+              <button class="tstyle" data-val="grid">
+                <span class="pv pv-grid"></span><b>全框线</b>
+              </button>
+              <button class="tstyle" data-val="rows">
+                <span class="pv pv-rows"></span><b>横线表</b>
+              </button>
+              <button class="tstyle" data-val="none">
+                <span class="pv pv-none"></span><b>无框线</b>
+              </button>
+            </div>
+            <div class="switch" style="margin-top:10px">
+              <span>表头加粗</span>
+              <button class="toggle on" data-bind="table.head_bold" data-type="bool"></button>
+            </div>
+            <div class="switch">
+              <span>表头底色</span>
+              <button class="toggle" data-bind="table.head_bg" data-type="bool"></button>
+            </div>
+            <div class="switch">
+              <span>隔行底色</span>
+              <button class="toggle" data-bind="table.zebra" data-type="bool"></button>
+            </div>
+            <div class="field" style="margin-top:8px">
+              <label>宽度（%） <span class="val" data-show="table.width">100</span></label>
+              <div class="range"><input type="range" data-bind="table.width" min="40" max="100" step="5"></div>
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label>字号比例 <span class="val" data-show="table.font_scale">0.95</span></label>
+                <div class="range"><input type="range" data-bind="table.font_scale" min="0.6" max="1.2" step="0.05"></div>
+              </div>
+              <div class="field">
+                <label>内边距 <span class="val" data-show="table.cell_pad">5</span></label>
+                <div class="range"><input type="range" data-bind="table.cell_pad" min="0" max="20" step="1"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">图片 <span class="hint">自适应宽度</span></div>
+            <div class="switch">
+              <span>超宽图自动缩放</span>
+              <button class="toggle on" data-bind="image.auto" data-type="bool"></button>
+            </div>
+            <div class="field" style="margin-top:8px">
+              <label>最大宽度（占页宽） <span class="val" data-show="image.max_width">100</span>%</label>
+              <div class="range"><input type="range" data-bind="image.max_width" min="20" max="100" step="5"></div>
+            </div>
+            <div class="field">
+              <label>图片对齐</label>
+              <div class="note" style="margin:0">始终居中</div>
+            </div>
+            <div class="note">
+              仅缩小超出页宽的图片，<b>小图不会被放大</b>。单张图可在 Markdown 里写
+              <code>![图](a.png){width=50%}</code> 单独指定，优先于这里的设置。
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">代码块</div>
+            <div class="row2">
+              <div class="field"><label>字体</label><input type="text" data-bind="code.font"></div>
+              <div class="field"><label>字号</label><input type="number" data-bind="code.size" min="5" max="24" step="0.5"></div>
+            </div>
+            <div class="field">
+              <label>配色</label>
+              <div class="seg" data-bind="code.theme">
+                <button data-val="tango">浅色</button>
+                <button data-val="monochrome">灰度</button>
+                <button data-val="breezedark">深色</button>
+              </div>
+            </div>
+            <div class="switch">
+              <span>背景色块</span>
+              <button class="toggle on" data-bind="code.bg" data-type="bool"></button>
+            </div>
+          </div>
+
+          <div class="group" id="slideGroup">
+            <div class="group-title">演示文稿 <span class="hint">PPTX 专用</span></div>
+            <div class="field">
+              <label>分页标题层级</label>
+              <select data-bind="slide.level">
+                <option value="1">一级标题分页</option>
+                <option value="2">二级标题分页（推荐）</option>
+                <option value="3">三级标题分页</option>
+                <option value="4">四级标题分页</option>
+                <option value="5">五级标题分页</option>
+                <option value="6">六级标题分页</option>
+              </select>
+            </div>
+            <div class="note">文档信息里的标题生成封面；所选层级的每个标题生成一页。</div>
+          </div>
+
+          <div class="group">
+            <div class="group-title">高级</div>
+            <div class="field" id="pdfEngineField">
+              <label>PDF 引擎</label>
+              <select data-bind="extra.pdf_engine" id="pdfEngine">
+                <option value="web">Web 引擎 · 约 3 秒，所见即所得</option>
+                <option value="xelatex">XeLaTeX · 约 15 秒，带页码</option>
+                <option value="lualatex">LuaLaTeX · 学术排版</option>
+                <option value="pdflatex">pdfLaTeX · 仅英文</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>标题整体降级 <span class="hint">0 = 不降级</span></label>
+              <select data-bind="extra.shift_heading">
+                <option value="0">不降级</option>
+                <option value="1">全部降一级</option>
+                <option value="2">全部降两级</option>
+              </select>
+            </div>
+            <div class="switch" style="margin-top:10px">
+              <span>移除作者 / 单位 / 页脚信息</span>
+              <button class="toggle on" data-bind="extra.strip_author" data-type="bool"></button>
+            </div>
+            <div class="note" style="margin-top:8px">
+              自动识别标题下方的作者行、单位地址、邮箱、收稿日期、版权行等与正文无关的内容并删除。
+              只处理文档开头到摘要之前这一段，正文不动。
+            </div>
+            <div class="note" style="margin-top:8px">
+              公式在 Word / PPTX 中输出为 <b>原生 OMML</b>，可在 Office 里双击编辑。
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <div class="panel-foot">
+        <button class="btn sm" id="btnOpenSettings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3.2"/>
+            <path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/>
+          </svg>
+          设置
+        </button>
+        <span class="preset-now" id="presetNow">学术论文</span>
+      </div>
+    </aside>
+
+    <div class="splitter" id="splitA" title="拖动调整宽度，双击复位"><i></i></div>
+
+    <!-- ---------- 编辑器 ---------- -->
+    <section class="editor" id="editor">
+      <div class="editor-head">
+        <div class="files" id="fileTabs"></div>
+        <div class="editor-tools">
+          <span class="wordcount" id="wordCount">0 字</span>
+          <button class="btn ghost sm" id="btnInsertImage" title="在光标处插入图片（内嵌进文档）">图片</button>
+          <button class="btn ghost sm" id="btnSample" title="新建标签页并载入示例">示例</button>
+        </div>
+      </div>
+      <div class="editor-body">
+        <div class="gutter" id="gutter">1</div>
+        <textarea id="md" spellcheck="false" placeholder="在这里写 Markdown，或把 .md / pdf / 图片拖进来…"></textarea>
+
+        <div class="editor-empty" id="editorEmpty">
+          <svg class="ee-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 16V4m0 0-4 4m4-4 4 4"/>
+            <path d="M4 15v3.5a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5V15"/>
+          </svg>
+          <div class="ee-title">把文件拖进来，或</div>
+          <div class="ee-actions">
+            <button class="btn sm" id="eeOpen">打开文件</button>
+            <button class="btn sm ghost" id="eeBlank">新建空白</button>
+          </div>
+          <div class="ee-sub">Markdown 直接打开 · PDF 自动识别并转换 · 图片自动内嵌</div>
+        </div>
+
+        <div class="drop-veil">松开鼠标导入 Markdown / PDF / 图片</div>
+      </div>
+      <input type="file" id="fileInput" accept=".md,.markdown,.mdown,.mkd,.txt,.pdf,application/pdf,image/*" multiple hidden>
+      <input type="file" id="imageInput" accept="image/*" multiple hidden>
+    </section>
+
+    <div class="splitter" id="splitB" title="拖动调整宽度，双击复位"><i></i></div>
+
+    <!-- ---------- 预览 ---------- -->
+    <section class="preview">
+      <div class="preview-bar">
+        <span class="lbl">预览</span>
+        <span class="pginfo" id="pgInfo">A4 · 210×297mm</span>
+        <div class="zoomctl">
+          <button id="zOut" title="缩小">−</button>
+          <span class="zval" id="zVal">100%</span>
+          <button id="zIn" title="放大">+</button>
+          <button id="zFit" title="适应宽度" style="width:auto;padding:0 8px;font-size:11px">适应</button>
+        </div>
+      </div>
+      <div class="preview-scroll" id="previewScroll">
+        <div class="paper-wrap" id="paperWrap">
+          <iframe id="paper" title="排版预览"></iframe>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- ================= 设置 ================= -->
+<div class="modal" id="settingsModal">
+  <div class="modal-card settings-card">
+    <div class="modal-head">
+      <h3>设置</h3>
+      <div class="set-tabs" id="settingsTabs">
+        <button class="on" data-stab="general">通用</button>
+        <button data-stab="model">模型服务</button>
+        <button data-stab="about">运行环境</button>
+      </div>
+      <button class="drawer-close" id="settingsClose">×</button>
+    </div>
+
+    <div class="modal-body settings-body" id="settingsPanels">
+
+      <!-- ----- 通用 ----- -->
+      <section class="set-pane on" data-spanel="general">
+        <div class="group">
+          <div class="group-title">排版规范 <span class="hint">一键套用整套参数</span></div>
+          <div class="preset-cards" id="presetCards">
+            <button class="pcard on" data-preset="paper"><b>学术论文</b><span>宋体小四 · 黑体标题 · 三线表</span></button>
+            <button class="pcard" data-preset="gov"><b>公文标准</b><span>仿宋三号 · 公文页边距</span></button>
+            <button class="pcard" data-preset="report"><b>商务报告</b><span>雅黑 · 蓝色标题</span></button>
+            <button class="pcard" data-preset="minimal"><b>极简阅读</b><span>无缩进 · 大行距</span></button>
+          </div>
+          <div class="note" style="margin-top:10px">
+            出厂默认即<b>学术论文格式</b>：宋体小四正文、黑体标题、全篇黑色、三线表、A4 页面。
+            需要双栏论文时在「页面 → 分栏」切换。
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">统一字体 <span class="hint">正文 + 六级标题 + 大标题</span></div>
+          <div class="row2">
+            <div class="field"><label>中文</label><select id="genFontCjk"></select></div>
+            <div class="field"><label>西文</label><select id="genFontLatin"></select></div>
+          </div>
+          <button class="btn sm" id="btnApplyGlobalFont" style="width:100%">应用到全文</button>
+          <div class="note" style="margin-top:8px">
+            只改正文请到「正文」标签；这里是一次性覆盖所有层级的批量操作。
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">标题字号 <span class="hint">按级别递减</span></div>
+          <button class="btn sm" id="btnApplyGlobalSize" style="width:100%">按学术比例重排</button>
+          <div class="note" style="margin-top:8px">
+            H1–H6 依 16 / 14 / 12 / 12 / 12 / 11 pt 递减，大标题 18 pt。
+            单级微调在「标题」标签。
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">统一配色 <span class="hint">所有标题 + 大标题</span></div>
+          <div class="palette" id="globalPalette"></div>
+          <div class="note" style="margin-top:8px">学术规范默认<b>纯黑</b>；需要区分级别时再选深蓝等颜色。</div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">界面</div>
+          <div class="field">
+            <label>主题</label>
+            <div class="seg" id="themeSeg">
+              <button data-val="dark">深色</button>
+              <button data-val="light">浅色</button>
+            </div>
+          </div>
+          <div class="note">也可以点顶栏的月亮 / 太阳图标快速切换。</div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">重置</div>
+          <button class="btn sm" id="btnRestoreAcademic" style="width:100%">恢复出厂默认（学术论文）</button>
+          <div class="note" style="margin-top:8px">当前参数自动保存在本机，下次打开沿用。</div>
+        </div>
+      </section>
+
+      <!-- ----- 模型服务 ----- -->
+      <section class="set-pane" data-spanel="model">
+        <div class="group">
+          <div class="group-title">接口地址</div>
+          <div class="field">
+            <label>Base URL <span class="hint">兼容 OpenAI 格式</span></label>
+            <input type="text" id="stBase" placeholder="https://api.deepseek.com" spellcheck="false">
+          </div>
+          <div class="field">
+            <label>模型</label>
+            <input type="text" id="stModel" placeholder="deepseek-flash" spellcheck="false">
+          </div>
+          <div class="note">自建网关或其它兼容服务，改这两项即可；留空恢复默认。</div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">API Key</div>
+          <div class="field">
+            <input type="password" id="stKey" placeholder="sk-…" spellcheck="false" autocomplete="off">
+          </div>
+          <div class="switch">
+            <span>当前状态</span>
+            <span class="mono-val" id="stKeyState">未配置</span>
+          </div>
+          <div class="row2" style="margin-top:10px">
+            <button class="btn sm" id="stSaveModel">保存</button>
+            <button class="btn sm ghost" id="stTestKey">测试连接</button>
+          </div>
+          <div class="note hidden" id="stTestResult" style="margin-top:10px"></div>
+          <div class="switch" style="margin-top:10px">
+            <span>不再使用，清除已存 Key</span>
+            <button class="btn sm ghost" id="stClearKey">清除</button>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">用途</div>
+          <div class="note">
+            仅用于 <b>PDF → Markdown</b>：把每页渲染成图片后交给视觉模型识别公式、表格和插图。
+            保存的 Key 只写在本机 <code>config.json</code>，不会上传到任何第三方。
+          </div>
+          <div class="switch" style="margin-top:10px">
+            <span>PDF 解析组件（PyMuPDF）</span>
+            <span class="mono-val" id="stPymupdf">检测中…</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ----- 运行环境 ----- -->
+      <section class="set-pane" data-spanel="about">
+        <div class="group">
+          <div class="group-title">当前环境</div>
+          <div class="kv">
+            <div class="kv-row"><span>pandoc</span><b id="stPandoc">检测中…</b></div>
+            <div class="kv-row"><span>PDF 引擎</span><b id="stEngines">检测中…</b></div>
+            <div class="kv-row"><span>无头浏览器</span><b id="stBrowser">检测中…</b></div>
+            <div class="kv-row"><span>本机字体</span><b id="stFonts">检测中…</b></div>
+            <div class="kv-row"><span>模型服务</span><b id="stModelInfo">检测中…</b></div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">输出</div>
+          <div class="kv">
+            <div class="kv-row"><span>输出目录</span><b id="stOutput" class="mono-val">…</b></div>
+            <div class="kv-row"><span>自动清理</span><b>未下载 120 秒 · 已下载 30 秒</b></div>
+          </div>
+          <div class="row2" style="margin-top:10px">
+            <button class="btn sm" id="btnOpenOutput">打开输出文件夹</button>
+            <button class="btn sm ghost" id="btnAboutCmd">查看等价的命令行</button>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-title">说明</div>
+          <div class="note">
+            Pandoc Studio 只在本机运行：服务绑定 127.0.0.1，文档不离开这台机器。
+            PDF → Markdown 是唯一的外部请求，发往上面配置的模型服务。
+          </div>
+        </div>
+      </section>
+
+    </div>
+    <div class="modal-foot">
+      <span class="hint" id="settingsHint">设置改动会立即生效并自动保存</span>
+      <button class="btn primary" id="settingsDone">完成</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PDF 转换面板 ================= -->
+<div class="modal" id="pdfModal">
+  <div class="modal-card pdf-card">
+    <div class="modal-head"><h3>PDF 转 Markdown</h3><button class="drawer-close" id="pdfClose">×</button></div>
+    <div class="modal-body">
+      <div class="switch" style="margin-bottom:12px">
+        <span id="pdfKeyState">模型服务：检测中…</span>
+        <button class="btn sm ghost" id="pdfGoSettings">去设置</button>
+      </div>
+
+      <div class="group">
+        <div class="group-title">输出格式 <span class="hint">先转 Markdown，再转目标格式</span></div>
+        <div class="pdf-fmts" id="pdfFmts">
+          <button class="pfmt on" data-target="docx">Word</button>
+          <button class="pfmt" data-target="pdf">PDF</button>
+          <button class="pfmt" data-target="latex">LaTeX</button>
+          <button class="pfmt" data-target="html">HTML</button>
+          <button class="pfmt" data-target="pptx">PPT</button>
+          <button class="pfmt" data-target="epub">EPUB</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <div class="group-title">PDF 文件</div>
+        <button class="btn" id="pdfPick">选择 PDF 文件…</button>
+        <div class="note" id="pdfFileName" style="margin-top:8px">尚未选择文件</div>
+      </div>
+
+      <div class="pdf-progress" id="pdfProgress" hidden>
+        <div class="pdf-bar"><i id="pdfBar"></i></div>
+        <div class="pdf-progtext" id="pdfProgText">准备中…</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span class="hint" id="pdfFoot">公式转 LaTeX，图片按图区整体提取，表格转管道表</span>
+      <button class="btn primary" id="pdfStart" disabled>开始转换</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="pdfFile" accept=".pdf,application/pdf" hidden>
+
+<!-- ================= 结果抽屉 ================= -->
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h3>转换结果</h3>
+    <button class="drawer-close" id="drawerClose">×</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</div>
+
+<!-- ================= 命令弹窗 ================= -->
+<div class="modal" id="cmdModal">
+  <div class="modal-card">
+    <div class="modal-head"><h3>等价的命令行</h3><button class="drawer-close" id="cmdClose">×</button></div>
+    <div class="modal-body">
+      <pre class="cmdline" id="cmdText">…</pre>
+    </div>
+    <div class="modal-foot">
+      <span class="hint">下次想跳过界面时，可以直接复制执行</span>
+      <button class="btn" id="btnCopyCmd">复制命令</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ================= 入口页 ================= -->
+<div class="landing" id="landing">
+  <div class="landing-top">
+    <button class="landing-skip" id="landingSettings" title="配置模型服务、运行环境">设置</button>
+    <button class="landing-skip" id="landingSkip" title="不看介绍，直接进入编辑器">直接进入编辑器 →</button>
+  </div>
+
+  <div class="landing-inner">
+    <div class="landing-brand">
+      <span class="brand-mark lg">
+        <svg viewBox="0 0 24 24" fill="none" stroke="url(#lg)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#8ab4ff"/><stop offset="1" stop-color="#b79bff"/>
+          </linearGradient></defs>
+          <path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20V4a.5.5 0 0 1 .5-.5Z"/>
+          <path d="M14 3.5V8h4.5"/><path d="M9 12h6M9 15.5h4"/>
+        </svg>
+      </span>
+      <span class="lb-name">Pandoc Studio</span>
+    </div>
+
+    <h1 class="landing-title">万物皆可 Markdown</h1>
+    <p class="landing-lead">
+      把任何文档读成 Markdown，再排版成 Word、PDF、PPT 或电子书。<br>
+      中间态是 Markdown —— 不是终点，是那个能装下一切的容器。
+    </p>
+
+    <button class="landing-open" id="landingOpen">
+      <svg class="lo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.5 7.5h6l2 2h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1h-16a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1Z"/>
+        <path d="M12 11.5v5m0 0-2-2m2 2 2-2"/>
+      </svg>
+      <span class="lo-main">打开文件</span>
+      <span class="lo-sub">或者直接把文件拖进来</span>
+      <span class="lo-types">.md · .txt · .pdf · .docx · .odt · .epub · .html · .rtf · .csv · .tex · .rst · .org</span>
+    </button>
+
+    <div class="landing-flow">
+      <div class="lf-step">
+        <div class="lf-h">读进来</div>
+        <div class="lf-body">docx · odt · epub · html · rtf<br>csv · tex · rst · org · ipynb</div>
+        <div class="lf-note">pandoc 直接解析</div>
+      </div>
+      <div class="lf-arrow"><span>→</span></div>
+      <div class="lf-step mid">
+        <div class="lf-h">Markdown</div>
+        <div class="lf-body">一份纯文本<br>能存、能改、能比对</div>
+        <div class="lf-note">图片自动内嵌</div>
+      </div>
+      <div class="lf-arrow"><span>→</span></div>
+      <div class="lf-step">
+        <div class="lf-h">排出去</div>
+        <div class="lf-body">docx · pdf · pptx<br>epub · html · latex</div>
+        <div class="lf-note">一套参数，预览即所得</div>
+      </div>
+    </div>
+
+    <div class="landing-notes">
+      <div class="ln-item">
+        <b>PDF 与扫描件</b>
+        <span>文字层读不出来时交给视觉模型逐页识别，含公式、表格、插图，结果仍是 Markdown。</span>
+      </div>
+      <div class="ln-item">
+        <b>排版不是套模板</b>
+        <span>字号、行距、页边距、标题层级都调成参数，右侧预览和导出共用同一套样式。</span>
+      </div>
+    </div>
+
+    <div class="landing-env" id="landingEnv"></div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
