@@ -100,6 +100,11 @@ const IMAGE_RE = /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i;
 const isImageFile = (f) => (f.type || '').startsWith('image/') || IMAGE_RE.test(f.name || '');
 const isPdfFile = (f) => /\.pdf$/i.test(f.name || '') || f.type === 'application/pdf';
 
+/* 拖拽 / 浏览器模式拿不到绝对路径，这些格式必须把字节交给服务端用 pandoc 转。
+   docx / odt / epub 本质都是 zip，按文本读只会得到满屏乱码。 */
+const DOC_BIN_RE = /\.(docx|odt|epub|html?|rtf|tex|latex|rst|org|textile|ipynb|csv|tsv|opml|mediawiki|wiki|docbook)$/i;
+const DOC_LEGACY_RE = /\.(doc|wps|pages)$/i;
+
 function readAsDataURL(file) {
   return new Promise((resolve) => {
     const r = new FileReader();
@@ -116,6 +121,20 @@ function readAsText(file) {
     r.onerror = () => resolve(null);
     r.readAsText(file, 'utf-8');
   });
+}
+
+/* 把文件字节 POST 给服务端，由 pandoc 转成 Markdown 后回传 */
+async function uploadOpen(file) {
+  try {
+    const r = await fetch('/api/open-upload?name=' + encodeURIComponent(file.name), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+    });
+    return await r.json();
+  } catch (e) {
+    return { ok: false, error: '上传失败：' + e.message };
+  }
 }
 
 function addAsset(name, dataUrl) {
@@ -715,15 +734,19 @@ async function importFiles(list) {
   const pdfs = arr.filter(isPdfFile);
   const images = arr.filter((f) => !isPdfFile(f) && isImageFile(f));
   const docs = arr.filter((f) => !isPdfFile(f) && !isImageFile(f));
+  // 纯文本直接在前端读；docx / odt / epub 等交给服务端 pandoc 转，
+  // 否则 zip 二进制被当文本读出来全是乱码
+  const textDocs = docs.filter((f) => !DOC_BIN_RE.test(f.name || '') && !DOC_LEGACY_RE.test(f.name || ''));
+  const binDocs = docs.filter((f) => DOC_BIN_RE.test(f.name || '') || DOC_LEGACY_RE.test(f.name || ''));
 
   const imageItems = await Promise.all(images.map(async (f) => {
     const data = await readAsDataURL(f);
     if (data) addAsset(f.name, data);
     return { name: f.name, data };
   })).then((xs) => xs.filter((x) => x.data));
-
-  const items = (await Promise.all(docs.map(readAsText))).filter(Boolean);
+  const items = (await Promise.all(textDocs.map(readAsText))).filter(Boolean);
   const valid = items.map((it) => ({ name: it.name, content: rewriteImageRefs(it.content) }));
+  let opened = 0;
   if (valid.length) {
     if (state.files.length === 1 && !state.files[0].content.trim()) state.files = [];
     state.files = state.files.concat(valid);
@@ -733,8 +756,17 @@ async function importFiles(list) {
     updateCount();
     renderGutter();
     doPreview();
+    opened += valid.length;
   } else if (imageItems.length && !pdfs.length) {
     insertImagesAtCursor(imageItems);
+  }
+
+  for (const f of binDocs) {
+    toast(`正在把 ${f.name} 转成 Markdown…`);
+    const d = await uploadOpen(f);
+    if (!d) continue;
+    if (!d.ok) { toast(d.error || `${f.name} 转换失败`, 'err'); continue; }
+    if (await applyOpenedDoc(d)) opened++;
   }
 
   if (pdfs.length) {
@@ -743,10 +775,10 @@ async function importFiles(list) {
   }
 
   const bits = [];
-  if (valid.length) bits.push(`${valid.length} 个文档`);
+  if (opened) bits.push(`${opened} 个文档`);
   if (imageItems.length) bits.push(`${imageItems.length} 张图片`);
   if (bits.length) toast(`已导入 ${bits.join('、')}`);
-  if (valid.length || imageItems.length || pdfs.length) hideLanding();
+  if (opened || imageItems.length || pdfs.length) hideLanding();
 }
 
 /* ---------------- 入口页 ---------------- */
@@ -891,11 +923,12 @@ async function openLocalFile(path) {
     return false;
   }
   if (!d.ok) { toast(d.error || '打开失败', 'err'); return false; }
+  return applyOpenedDoc(d);
+}
 
-  if (d.kind === 'pdf') {
-    await openPdfFromLocal(d);
-    return true;
-  }
+/* 本地打开和上传打开共用：把服务端转换结果落到编辑器里 */
+function applyOpenedDoc(d) {
+  if (d.kind === 'pdf') return openPdfFromLocal(d).then(() => true);
 
   // 已经开过同一个文件（同目录同名）就直接切过去，避免堆出一排重复标签
   const exist = state.files.findIndex((f) => f.name === d.name && (f.sourceDir || '') === (d.dir || ''));

@@ -44,6 +44,17 @@ PANDOC_IN = {
 
 SUPPORTED_HINT = "docx / odt / epub / html / rtf / csv / tsv / tex / rst / org / ipynb"
 
+# 这些扩展名需要 pandoc 读，前端不能按文本读（docx / odt / epub 本质是 zip，
+# readAsText 出来就是乱码）。保留一份给前端做分流。
+BINARY_EXT = tuple(PANDOC_IN)
+
+# 老版 Word 的 .doc 是 OLE 复合文档，pandoc 读不了，只能提示另存
+LEGACY_HINT = {
+    ".doc": "Word 97-2003 的 .doc 不能直接读（它不是 zip 包）。请用 Word / WPS 打开后「另存为」.docx，再拖进来。",
+    ".wps": "WPS 的 .wps 不能直接读，请另存为 .docx 或 .odt。",
+    ".pages": "Pages 的 .pages 不能直接读，请导出为 .docx 或 .pdf。",
+}
+
 
 def _stem(name: str) -> str:
     stem = os.path.splitext(name)[0] or "document"
@@ -127,6 +138,8 @@ def to_markdown(path: str) -> dict:
 
     reader = PANDOC_IN.get(ext)
     if not reader:
+        if ext in LEGACY_HINT:
+            return {"ok": False, "error": LEGACY_HINT[ext]}
         return {"ok": False,
                 "error": "不支持的格式 %s（可转换 %s）" % (ext or "（无扩展名）", SUPPORTED_HINT)}
 
@@ -174,3 +187,46 @@ def to_markdown(path: str) -> dict:
     return {"ok": True, "kind": "md", "name": stem + ".md", "content": text,
             "origin": os.path.basename(p), "dir": work, "converted": True,
             "media": os.path.isdir(os.path.join(work, "media"))}
+
+
+def to_markdown_bytes(raw: bytes, name: str) -> dict:
+    """浏览器拖拽 / 文件选择拿不到绝对路径时走这里：字节先落到 inbox。
+
+    inbox 文件名带内容哈希，同一个文件反复拖进来只会复用同一份，
+    不会堆出一串临时副本。
+    """
+    base = os.path.basename(str(name or "").replace("\\", "/")).strip() or "document"
+    stem = _stem(base)
+    ext = os.path.splitext(base)[1].lower()
+
+    if ext in TEXT_EXT:
+        try:
+            return {"ok": True, "kind": "md", "name": base,
+                    "content": raw.decode("utf-8-sig", "replace"), "dir": "",
+                    "converted": False}
+        except Exception:  # noqa: BLE001
+            return {"ok": False, "error": "读取文本失败"}
+
+    if ext in LEGACY_HINT:
+        return {"ok": False, "error": LEGACY_HINT[ext]}
+    if ext not in PANDOC_IN:
+        return {"ok": False,
+                "error": "不支持的格式 %s（可转换 %s）" % (ext or "（无扩展名）", SUPPORTED_HINT)}
+    if not raw:
+        return {"ok": False, "error": "文件是空的"}
+
+    tag = hashlib.md5(raw).hexdigest()[:8]
+    tmp = os.path.join(paths.user_dir("inbox"), "%s_%s%s" % (tag, stem, ext))
+    if not os.path.isfile(tmp) or os.path.getsize(tmp) != len(raw):
+        part = tmp + ".part"
+        with open(part, "wb") as f:
+            f.write(raw)
+        os.replace(part, tmp)
+
+    res = to_markdown(tmp)
+    # 展示名还原成用户看到的原始文件名，别把哈希前缀露出去
+    if res.get("origin"):
+        res["origin"] = base
+    if res.get("name"):
+        res["name"] = stem + ".md"
+    return res

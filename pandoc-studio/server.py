@@ -208,6 +208,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_export()
             if path == "/api/local-open":
                 return self.api_local_open()
+            if path == "/api/open-upload":
+                return self.api_open_upload()
             if path == "/api/config":
                 return self.api_config_save()
             if path == "/api/model/test":
@@ -300,6 +302,26 @@ class Handler(BaseHTTPRequestHandler):
         if ext in localfile.MD_EXT:
             return self._json(localfile.read_md(path))
         return self._json(importer.to_markdown(path))
+
+    def api_open_upload(self):
+        """拖拽或浏览器模式下打开文件：前端拿不到绝对路径，直接把字节送上来。
+
+        原先这些文件被前端当纯文本读（readAsText），docx 是 zip 包，读出来
+        就是满屏乱码。现在统一落到 inbox 再用同一套 pandoc 转换，结果与
+        「打开」按钮走 native 对话框时完全一致。
+        """
+        qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        name = (qs.get("name") or ["document"])[0]
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0:
+            return self._error("没有收到文件内容")
+        if length > MAX_BODY:
+            return self._error("文件超过 %d MB" % (MAX_BODY // (1024 * 1024)))
+        raw = self.rfile.read(length)
+        return self._json(importer.to_markdown_bytes(raw, name))
 
     # ---------- 模型服务配置 ----------
     def _config_get(self) -> dict:

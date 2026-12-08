@@ -186,7 +186,7 @@ def main() -> int:
     exe = os.path.join(ROOT, "dist", NAME + ".exe")
     if code == 0 and os.path.isfile(exe):
         print("\n完成：%s（%.1f MB）" % (exe, os.path.getsize(exe) / 1048576.0))
-        print("双击即可打开独立软件窗口；首次启动会解压 pandoc（约 1 秒）。")
+        print("双击即可打开独立软件窗口；首次启动会解压 pandoc（约 5 秒），之后约 2 秒。")
     return code
 
 

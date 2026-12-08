@@ -80,7 +80,7 @@ LaTeX 导言区、以及图片宽度注入。这是「预览 = 成品」的实�
 
 ### 桌面版（推荐）
 
-从 [Releases](../../releases) 下载 `PandocStudio-Desktop-v0.1.0.exe`，双击即可。
+从 [Releases](../../releases) 下载 `PandocStudio-Desktop-v0.1.1.exe`，双击即可。
 内置 pandoc 与 PDF 渲染，不需要装 Python，也不需要装浏览器插件。
 
 第一次启动会解压内置的 pandoc（约 5 秒，解压到 `%LOCALAPPDATA%\Pandoc Studio\runtime`），之后启动约 2 秒。
@@ -139,6 +139,20 @@ desktop.py           pywebview 桌面壳
   「通信作者 / 收稿日期 / 基金项目」。这些是元信息不是内容，排版时全部去掉。
   规则保守：只处理标题之后、摘要之前的窗口，正文里的同名文本不动。
 - **图片宽度**。从 docx 导进来的图会带 Word 的固定尺寸，转换时丢掉，改由页宽统一计算。
+
+## 更新记录
+
+### v0.1.1
+
+- 修掉拖拽 / 浏览器模式打开 Word 文件时满屏乱码：docx、odt、epub 本质是 zip 包，
+  之前的实现把它们当纯文本读（`FileReader.readAsText`）。现在这些格式统一把字节交给
+  服务端用 pandoc 转换，与「打开」按钮走系统对话框的结果一致。
+- `.doc` / `.wps` / `.pages` 给出明确提示（pandoc 读不了这几种容器格式），不再静默失败。
+- 网页里的文件选择框补全了 18 种扩展名，之前只能选到 md / txt / pdf。
+
+### v0.1.0
+
+首个公开版本。
 
 ## 已知限制
 
