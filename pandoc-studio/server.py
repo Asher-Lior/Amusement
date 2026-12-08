@@ -528,6 +528,8 @@ class Handler(BaseHTTPRequestHandler):
         results, errors, logs = [], [], []
         first_cmd = ""
         used_stems: dict[str, int] = {}
+        all_media: list[str] = []
+        zip_arcs: dict[str, str] = {}
         for item in docs[:50]:
             name = str(item.get("name") or "document.md")
             content = str(item.get("content") or "")
@@ -543,12 +545,20 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 r = converter.convert_one(content, o, sub, stem, source_dir=source_dir)
                 rel = os.path.relpath(r["path"], job_dir).replace("\\", "/")
+                media_rel: list[str] = []
+                for mp in (r.get("media") or []):
+                    mp = os.path.abspath(mp)
+                    mr = os.path.relpath(mp, job_dir).replace("\\", "/")
+                    media_rel.append(mr)
+                    zip_arcs[mp] = mr
+                    all_media.append(mp)
                 results.append({
                     "name": os.path.basename(r["path"]),
                     "path": rel,
                     "url": "/api/download/%s/%s" % (job, urllib.parse.quote(rel)),
                     "size": os.path.getsize(r["path"]),
                     "target": o["target"],
+                    "media": media_rel,
                 })
                 if not first_cmd:
                     first_cmd = r.get("cmd", "")
@@ -562,13 +572,17 @@ class Handler(BaseHTTPRequestHandler):
                 errors.append({"name": name, "error": str(e), "log": "", "cmd": ""})
 
         zip_url = ""
-        if make_zip and results:
+        # Markdown 产物带图片时必须一起打包，单独一个 .md 下载过去图片路径是断的
+        zip_needed = bool(make_zip or (o["target"] == "markdown" and all_media))
+        if zip_needed and results:
             zpath = os.path.join(job_dir, "pandoc-studio-%s.zip" % o["target"])
-            converter.zip_outputs([os.path.join(job_dir, r["path"]) for r in results], zpath)
+            converter.zip_outputs(
+                [os.path.join(job_dir, r["path"]) for r in results] + all_media,
+                zpath, zip_arcs)
             zip_url = "/api/download/%s/%s" % (job, urllib.parse.quote(os.path.basename(zpath)))
 
         # 只保留最终产物：md / css / tex / 公式图片等过程文件立刻出清
-        finals = [os.path.join(job_dir, r["path"]) for r in results]
+        finals = [os.path.join(job_dir, r["path"]) for r in results] + all_media
         if zip_url:
             finals.append(os.path.join(job_dir, os.path.basename(zpath)))
         housekeeping.prune(job_dir, finals)

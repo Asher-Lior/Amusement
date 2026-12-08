@@ -485,6 +485,7 @@ input[type="range"].plain { background: var(--track); }
 }
 .fmt.on .fi { color: #fff; background: linear-gradient(145deg, var(--accent), var(--accent-2)); border-color: transparent; }
 .fi-docx { color: #5b8cff; }
+.fi-md { color: #3d8bfd; }
 .fi-ppt { color: #e8792b; }
 .fi-pdf { color: #e05a5a; }
 .fi-latex { color: #1f9a68; }

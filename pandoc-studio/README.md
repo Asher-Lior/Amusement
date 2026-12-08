@@ -18,7 +18,7 @@ docx / odt / epub / html / rtf / csv / tex / rst / org / ipynb
                           ↓  pandoc
                       Markdown
                           ↓  pandoc
-        docx / pdf / pptx / epub / html / latex
+        docx / pdf / pptx / epub / html / latex / markdown
 ```
 
 Markdown 不是终点，是那个能装下一切的容器。进来的是什么格式不重要，
@@ -80,7 +80,7 @@ LaTeX 导言区、以及图片宽度注入。这是「预览 = 成品」的实�
 
 ### 桌面版（推荐）
 
-从 [Releases](../../releases) 下载 `PandocStudio-Desktop-v0.1.1.exe`，双击即可。
+从 [Releases](../../releases) 下载 `PandocStudio-Desktop-v0.1.2.exe`，双击即可。
 内置 pandoc 与 PDF 渲染，不需要装 Python，也不需要装浏览器插件。
 
 第一次启动会解压内置的 pandoc（约 5 秒，解压到 `%LOCALAPPDATA%\Pandoc Studio\runtime`），之后启动约 2 秒。
@@ -142,6 +142,13 @@ desktop.py           pywebview 桌面壳
 
 ## 更新记录
 
+### v0.1.2
+
+- 修复 Word 文档里的 WMF / EMF 矢量图导致 PDF 导出失败：导入和导出时先用 Windows
+  自带的 GDI+ 栅格化成 PNG；少数实在转不出来的图会退化成占位文字，不再拖垮整篇。
+- 输出格式新增 **Markdown**。导出的 `.md` 用 ATX 标题和管道表，引用的图片会收进
+  `media/` 并一起打包下载，拿走就能直接用。
+
 ### v0.1.1
 
 - 修掉拖拽 / 浏览器模式打开 Word 文件时满屏乱码：docx、odt、epub 本质是 zip 包，
@@ -161,6 +168,7 @@ desktop.py           pywebview 桌面壳
 - PDF 识别依赖视觉模型，扫描质量差或版面复杂时会有遗漏，需要人工校对。
 - 页码只有开关，没有起始页 / 位置 / 字体参数。
 - 从 docx 导入的公式、批注、修订会丢失（pandoc 本身的行为）。
+- WMF / EMF 栅格化依赖 Windows GDI+；个别畸形图会退化成占位文字，需要在 Word 里另存为 PNG 再插入。
 
 ## 许可
 

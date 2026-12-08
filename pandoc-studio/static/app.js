@@ -36,6 +36,7 @@ const PALETTE = [
 
 const FMT_HINTS = {
   docx: 'Word 可编辑文档 · 可分栏',
+  markdown: '干净的 Markdown 源码 · 图片自动随包',
   pdf: '定稿打印 · 双栏自动 TeX',
   pptx: '标题按层级自动分页',
   latex: '论文投稿源文件',
@@ -1036,7 +1037,7 @@ function renderResults(d) {
     parts.push(`<div class="result">
       <div class="ico">${ext}</div>
       <div class="meta"><div class="nm" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</div>
-      <div class="sz">${fmtBytes(it.size)}</div></div>
+      <div class="sz">${fmtBytes(it.size)}${it.media?.length ? ` · ${it.media.length} 张图片` : ''}</div></div>
       <a class="dl" href="${it.url}" data-dl="${it.url}" download="${escapeHtml(it.name)}">${dlLabel}</a>
     </div>`);
   });

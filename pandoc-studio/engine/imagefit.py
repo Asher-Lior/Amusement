@@ -28,6 +28,11 @@ _HAS_SIZE_RE = re.compile(r'\b(width|height)\s*=', re.I)
 _SKIP_PREFIX = ("data:", "http:", "https:", "mailto:", "file:")
 
 
+def rewrite_images(text: str, fn) -> str:
+    """对每个图片引用调用 fn(match)，用于改路径、换图源等。"""
+    return _IMG_RE.sub(fn, str(text or ""))
+
+
 def _image_size(path: str) -> tuple[int, int] | None:
     """读取 PNG / JPEG / GIF / BMP / WebP 的像素尺寸，失败返回 None。"""
     try:

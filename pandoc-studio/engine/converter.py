@@ -13,6 +13,7 @@ from . import docx as docx_engine
 from . import html as html_engine
 from . import imagefit
 from . import latex as latex_engine
+from . import metafile
 from . import tools
 from . import webpdf
 from .opts import effective_columns
@@ -240,6 +241,12 @@ def build_command(md_path: str, o: dict, out_path: str, workdir: str,
             f.write(html_engine.build_css(o))
         args += ["--css", "doc.css"]
 
+    elif target == "markdown":
+        # 输出的 .md 要是「干净可再编辑」的：ATX 标题、管道表、不做硬换行
+        args += ["-t", "markdown+pipe_tables+tex_math_dollars+footnotes+strikeout"
+                       "+task_lists+smart+raw_html",
+                 "--wrap=none", "--markdown-headings=atx"]
+
     return args
 
 
@@ -308,6 +315,66 @@ def _convert_two_column_pdf(md_path: str, o: dict, out_dir: str, stem: str,
     }
 
 
+def _collect_md_media(md_path: str, base_dirs: list[str], out_dir: str) -> list[str]:
+    """Markdown 导出专用：把引用到的本地图片收进 <out>/media，引用改成 media/xxx。
+
+    导出的 .md 会被单独下载，原来的相对路径（指向 imports 目录）在一个新目录里
+    是断的。收进来之后和 .md 一起打包成 zip 才是能直接用的。
+    """
+    try:
+        with open(md_path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return []
+
+    media_dir = os.path.join(out_dir, "media")
+    used: dict[str, int] = {}
+    copied: list[str] = []
+
+    def repl(m):
+        head, raw_group, tail_space, tail, attrs = (m.group(1), m.group(2), m.group(3),
+                                                    m.group(4), m.group(5))
+        raw = raw_group.strip().strip("<>")
+        low = raw.lower()
+        if not raw or low.startswith(("data:", "http:", "https:", "mailto:", "file:", "#")):
+            return m.group(0)
+        src = ""
+        for d in base_dirs:
+            if not d:
+                continue
+            cand = raw if os.path.isabs(raw) else os.path.join(d, raw.replace("/", os.sep))
+            if os.path.isfile(cand):
+                src = os.path.abspath(cand)
+                break
+        if not src:
+            return m.group(0)
+
+        os.makedirs(media_dir, exist_ok=True)
+        name = os.path.basename(src)
+        stem, ext = os.path.splitext(name)
+        n = used.get(name, 0)
+        used[name] = n + 1
+        if n:
+            name = "%s-%d%s" % (stem, n + 1, ext)
+        dst = os.path.join(media_dir, name)
+        if os.path.abspath(dst) != src:
+            try:
+                shutil.copy2(src, dst)
+            except OSError:
+                return m.group(0)
+            copied.append(dst)
+        ref = "media/" + name
+        if " " in ref:
+            ref = "<%s>" % ref
+        return head + ref + (tail_space or "") + tail + (attrs or "")
+
+    new_text = imagefit.rewrite_images(text, repl)
+    if new_text != text:
+        with open(md_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(new_text)
+    return copied
+
+
 def convert_one(md_text: str, o: dict, out_dir: str, stem: str,
                 source_dir: str = "") -> dict:
     """转换单个文档，返回 {path, name, log, cmd}。"""
@@ -315,6 +382,10 @@ def convert_one(md_text: str, o: dict, out_dir: str, stem: str,
     os.makedirs(out_dir, exist_ok=True)
     md_path = os.path.join(out_dir, stem + ".md")
     md_text = clean_markdown(md_text, o)
+    # Word 里的 WMF/EMF 矢量图 pandoc 和 LaTeX 都不认，必须在交给 pandoc 之前
+    # 转成 PNG；PDF / LaTeX 目标下转不出来的图退化成占位文字，否则整篇会挂。
+    md_text, dropped_images = metafile.fix_markdown(
+        md_text, [source_dir, out_dir], drop_missing=o["target"] in ("pdf", "latex"))
     md_text = imagefit.autofit_markdown(md_text, o, source_dir, out_dir)
     with open(md_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(md_text)
@@ -376,7 +447,15 @@ def convert_one(md_text: str, o: dict, out_dir: str, stem: str,
     elif o["target"] == "html":
         _wrap_html_file(out_path, o)
 
+    media: list[str] = []
+    if o["target"] == "markdown":
+        media = _collect_md_media(out_path, [source_dir, out_dir], out_dir)
+
     note = ""
+    if dropped_images:
+        note = ("提示：%d 张 WMF/EMF 矢量图无法栅格化，已用占位文字代替（%s）。"
+                "需要保留图片的话，请在 Word 里把图片另存为 PNG 再插入。"
+                % (len(set(dropped_images)), "、".join(sorted(set(dropped_images))[:3])))
     if o["target"] == "pptx":
         note = "提示：PPTX 由 pandoc 原生生成，版式随 PowerPoint 默认主题；可用「分页标题层级」控制每页。"
     elif (o["target"] == "latex" or (o["target"] == "pdf" and o["extra"]["pdf_engine"] != "web")) \
@@ -386,6 +465,7 @@ def convert_one(md_text: str, o: dict, out_dir: str, stem: str,
     return {
         "path": out_path,
         "name": out_name,
+        "media": media,
         "log": "\n".join(x for x in (note, _clean_log(log)) if x),
         "cmd": format_cmd(args),
     }
@@ -424,12 +504,20 @@ def format_cmd(args: list[str]) -> str:
     return " ".join(parts)
 
 
-def zip_outputs(paths: list[str], zip_path: str) -> str:
-    """打包产物。重名文件自动加序号，避免 zip 里出现重复条目。"""
+def zip_outputs(paths: list[str], zip_path: str, arcs: dict[str, str] | None = None) -> str:
+    """打包产物。重名文件自动加序号，避免 zip 里出现重复条目。
+
+    arcs 用于指定个别文件的归档路径（例如 media/xxx.png）。
+    """
+    arcs = arcs or {}
     used: dict[str, int] = {}
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         for p in paths:
             if not os.path.exists(p):
+                continue
+            arc = arcs.get(p)
+            if arc:
+                z.write(p, arc)
                 continue
             base = os.path.basename(p)
             stem, ext = os.path.splitext(base)
@@ -446,6 +534,8 @@ def preview_html(md_text: str, o: dict, workdir: str, source_dir: str = "") -> d
     os.makedirs(workdir, exist_ok=True)
     md_path = os.path.join(workdir, "preview.md")
     md_text = clean_markdown(md_text, o)
+    # 预览同样要把 wmf 换成 png，否则右栏是一排碎图标
+    md_text, _dropped = metafile.fix_markdown(md_text, [source_dir, workdir])
     md_text = imagefit.autofit_markdown(md_text, o, source_dir, workdir)
     with open(md_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(md_text)

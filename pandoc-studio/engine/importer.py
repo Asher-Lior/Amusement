@@ -15,7 +15,7 @@ import os
 import re
 import time
 
-from . import converter, paths
+from . import converter, metafile, paths
 
 # 直接按文本读取，不需要 pandoc
 TEXT_EXT = {".md", ".markdown", ".mdown", ".mkd", ".txt"}
@@ -183,6 +183,17 @@ def to_markdown(path: str) -> dict:
     except OSError as e:
         return {"ok": False, "error": "读取转换结果失败：%s" % e}
     text = _html_images_to_md(text)
+    # Word 里的 WMF/EMF 转成 PNG 并改引用：否则后面导 PDF 时 LaTeX 量不出尺寸，
+    # 整篇会以 「Cannot determine size of graphic」 失败
+    text, wmf_dropped = metafile.fix_markdown(text, [work])
+    if wmf_dropped:
+        text += ("\n\n> 注意：有 %d 张 WMF 矢量图无法转换，已用占位文字代替。\n"
+                 % len(set(wmf_dropped)))
+    try:
+        with open(out, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    except OSError:
+        pass
 
     return {"ok": True, "kind": "md", "name": stem + ".md", "content": text,
             "origin": os.path.basename(p), "dir": work, "converted": True,
